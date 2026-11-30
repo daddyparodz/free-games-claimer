@@ -40,6 +40,9 @@ jobs:
           unset GITHUB_TOKEN GH_TOKEN
           printf '%s\n' 'GITHUB_TOKEN=' >> "$GITHUB_ENV"
 
+      - name: Test GOG acquired-game handling
+        run: node --test test/gog-acquired.test.js
+
       - name: Super-linter
         uses: super-linter/super-linter/slim@47984f49b4e87383eed97890fe2dca6063bbd9c3 # v8.3.1
         # TODO need to create problem matchers for each linter? https://github.com/rhysd/actionlint/blob/v1.7.7/docs/usage.md#problem-matchers
