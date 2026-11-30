@@ -168,43 +168,48 @@ await withBrowser(
         const title = match_all[1] ? match_all[1] : match_all[2];
         const url = await banner.locator('a').first().getAttribute('href');
         console.log(`Current free game: ${chalk.blue(title)} - ${url}`);
-        db.data[user][title] ||= { title, time: datetime(), url };
-        if (cfg.dryrun) process.exit(1);
-        // await page.locator('#giveaway:not(.is-loading)').waitFor(); // otherwise screenshot is sometimes with loading indicator instead of game title; #TODO fix, skipped due to timeout, see #240
-        await banner.screenshot({ path: screenshot(`${filenamify(title)}.png`) }); // overwrites every time - only keep first?
-
-        // await banner.getByRole('button', { name: 'Add to library' }).click();
-        // instead of clicking the button, we visit the auto-claim URL which gives as a JSON response which is easier than checking the state of a button
-        await page.goto('https://www.gog.com/giveaway/claim');
-        const response = await page.innerText('body');
-        // console.log(response);
-        // {} // when successfully claimed
-        // {"message":"Already claimed"}
-        // {"message":"Unauthorized"}
-        // {"message":"Giveaway has ended"}
-        let status;
-        if (response == '{}') {
-          status = 'claimed';
-          console.log('  Claimed successfully!');
+        const previousStatus = db.data[user][title]?.status;
+        if (previousStatus == 'claimed' || previousStatus == 'existed') {
+          console.log('  Already recorded as acquired! Nothing to claim.');
         } else {
-          const message = JSON.parse(response).message;
-          if (message == 'Already claimed') {
-            status = 'existed'; // same status text as for epic-games
-            console.log('  Already in library! Nothing to claim.');
-          } else {
-            console.log(response);
-            status = message;
-            if (message != 'Giveaway has ended') process.exitCode ||= 1;
-          }
-        }
-        db.data[user][title].status ||= status;
-        notify_games.push({ title, url, status });
+          db.data[user][title] ||= { title, time: datetime(), url };
+          if (cfg.dryrun) process.exit(1);
+          // await page.locator('#giveaway:not(.is-loading)').waitFor(); // otherwise screenshot is sometimes with loading indicator instead of game title; #TODO fix, skipped due to timeout, see #240
+          await banner.screenshot({ path: screenshot(`${filenamify(title)}.png`) }); // overwrites every time - only keep first?
 
-        if (status == 'claimed' && !cfg.gog_newsletter) {
-          console.log("Unsubscribe from 'Promotions and hot deals' newsletter");
-          await page.goto('https://www.gog.com/en/account/settings/subscriptions');
-          await page.locator('li:has-text("Marketing communications through Trusted Partners") label').uncheck();
-          await page.locator('li:has-text("Promotions and hot deals") label').uncheck();
+          // await banner.getByRole('button', { name: 'Add to library' }).click();
+          // instead of clicking the button, we visit the auto-claim URL which gives as a JSON response which is easier than checking the state of a button
+          await page.goto('https://www.gog.com/giveaway/claim');
+          const response = await page.innerText('body');
+          // console.log(response);
+          // {} // when successfully claimed
+          // {"message":"Already claimed"}
+          // {"message":"Unauthorized"}
+          // {"message":"Giveaway has ended"}
+          let status;
+          if (response == '{}') {
+            status = 'claimed';
+            console.log('  Claimed successfully!');
+          } else {
+            const message = JSON.parse(response).message;
+            if (message == 'Already claimed') {
+              status = 'existed'; // same status text as for epic-games
+              console.log('  Already in library! Nothing to claim.');
+            } else {
+              console.log(response);
+              status = message;
+              if (message != 'Giveaway has ended') process.exitCode ||= 1;
+            }
+          }
+          db.data[user][title].status ||= status;
+          notify_games.push({ title, url, status });
+
+          if (status == 'claimed' && !cfg.gog_newsletter) {
+            console.log("Unsubscribe from 'Promotions and hot deals' newsletter");
+            await page.goto('https://www.gog.com/en/account/settings/subscriptions');
+            await page.locator('li:has-text("Marketing communications through Trusted Partners") label').uncheck();
+            await page.locator('li:has-text("Promotions and hot deals") label').uncheck();
+          }
         }
       }
     } catch (error) {
