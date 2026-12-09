@@ -97,10 +97,16 @@ test('chromium: the real launcher leaves a persistent foreign profile owner alon
   try {
     manual = await chromium.launchPersistentContext(dir, { headless: true });
     let launched = false;
-    const engine = { async launchPersistentContext() {
-      launched = true; throw Error('unexpected launch');
-    } };
-    await assert.rejects(withBrowser(engine, dir, {}, async () => {}), /unowned browser/);
+    const engine = {
+      async launchPersistentContext() {
+        launched = true;
+        throw Error('unexpected launch');
+      },
+    };
+    await assert.rejects(
+      withBrowser(engine, dir, {}, async () => {}),
+      /unowned browser/,
+    );
     assert.equal(launched, false);
     assert.equal(await manual.pages()[0].evaluate(() => 1), 1);
   } finally {
@@ -169,7 +175,10 @@ test('chromium: an acknowledged close must drain the same profile', windowsOnly,
     });
     previous.catch(() => {});
     await Promise.race([ready, previous]);
-    assert.equal(await withBrowser(chromium, dir, { headless: true }, context => context.pages()[0].evaluate(() => 42)), 42);
+    assert.equal(
+      await withBrowser(chromium, dir, { headless: true }, context => context.pages()[0].evaluate(() => 42)),
+      42,
+    );
     await previous;
   } finally {
     await stopBrowser(dir).catch(() => {});
