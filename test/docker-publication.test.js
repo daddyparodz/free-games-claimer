@@ -27,13 +27,13 @@ const workflow = readFileSync(new URL('../.github/workflows/docker.yml', import.
 
 test('image validation builds without registry publication or credentials', () => {
   assert.match(workflow, /^name: Build Docker image$/m);
-  assert.match(
-    workflow,
-    /name: Build image\n {8}uses: docker\/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6\n {8}with:/,
-  );
-  assert.match(workflow, /^ {10}push: false$/m);
-  assert.match(workflow, /^ {10}context: \.$/m);
-  assert.match(workflow, /^ {10}platforms: linux\/amd64$/m);
+  const step = workflow.match(/^ {6}- name: Build image\n((?:(?!^ {6}- name:)[\s\S])*)/m)?.[1];
+  assert.ok(step);
+  assert.match(step, /^ {8}uses: docker\/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6$/m);
+  assert.match(step, /^ {10}DOCKER_BUILD_RECORD_UPLOAD: 'false'$/m);
+  assert.match(step, /^ {10}push: false$/m);
+  assert.match(step, /^ {10}context: \.$/m);
+  assert.match(step, /^ {10}platforms: linux\/amd64$/m);
   assert.doesNotMatch(workflow, /docker\/login-action|secrets\.|packages:|ghcr\.io|DOCKERHUB|continue-on-error/);
   assert.match(workflow, /persist-credentials: false/);
 });

@@ -157,6 +157,8 @@ await withBrowser(
     // Epic fingerprints regular Playwright and headless browsers. Patchright's
     // headed Chromium is the upstream project's current mitigation.
     headless: false,
+    // Never recover processes from an override or an ordinary browser profile.
+    recoverDedicatedChromium: !process.env.BROWSER_DIR,
     viewport: { width: cfg.width, height: cfg.height },
     locale: 'en-US', // ignore OS locale to be sure to have english text for locators
     recordVideo: cfg.record ? { dir: 'data/record/', size: { width: cfg.width, height: cfg.height } } : undefined, // will record a .webm video for each page navigated; without size, video would be scaled down to fit 800x800
@@ -334,7 +336,7 @@ await withBrowser(
           let bundle_includes;
           if (await page.locator('span:text-is("About Bundle")').count()) {
             title = await page.locator('h1').first().innerText();
-            // h1 first didn't exist for bundles but now it does... However h1 would e.g. be 'Fallout® Classic Collection' instead of 'Fallout Classic Collection'
+            // h1 first didn't exist for bundles but now it does... However h1 would e.g. be 'FalloutÂ® Classic Collection' instead of 'Fallout Classic Collection'
             try {
               bundle_includes = await Promise.all(
                 (await page.locator('.product-card-top-row h5').all()).map(b => b.innerText()),
