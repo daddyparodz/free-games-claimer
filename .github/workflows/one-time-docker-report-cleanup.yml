@@ -1,0 +1,78 @@
+name: Remove historical Docker build reports once
+on:
+  push:
+    branches: [maintenance/docker-record-cleanup-20261209]
+    paths: [.github/workflows/one-time-docker-report-cleanup.yml]
+permissions:
+  actions: write
+jobs:
+  cleanup:
+    if: github.repository == 'daddyparodz/free-games-claimer' && github.ref == 'refs/heads/maintenance/docker-record-cleanup-20261209'
+    runs-on: [self-hosted, Linux, X64]
+    container: python:3.13-slim
+    timeout-minutes: 8
+    steps:
+      - name: Remove and verify the historical Buildx diagnostics only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json, os, re, time
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+          cutoff = "2026-12-09T02:17:30Z"
+          root = "https://api.github.com/repos/daddyparodz/free-games-claimer/actions/artifacts"
+          def api(method, suffix, allowed):
+              req = Request(root + suffix, method=method, headers={
+                  "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              })
+              try:
+                  with urlopen(req, timeout=15) as result:
+                      code, body = result.status, result.read()
+              except HTTPError as exc:
+                  code, body = exc.code, b""
+              if code not in allowed:
+                  raise SystemExit(f"{method} returned HTTP {code}")
+              return code, json.loads(body) if body else {}
+          def inventory():
+              _, page = api("GET", "?per_page=100", {200})
+              rows = page["artifacts"]
+              if page["total_count"] != len(rows):
+                  raise SystemExit("Inventory not complete")
+              return rows
+          def eligible(row):
+              name = row["name"]
+              return (isinstance(row["id"], int) and row["id"] > 0
+                      and re.fullmatch(r"[a-zA-Z0-9._-]+[.]dockerbuild", name)
+                      and row["created_at"] < cutoff)
+          rows = inventory()
+          targets = [row for row in rows if eligible(row)]
+          if len(targets) > 48:
+              raise SystemExit("Inventory exceeded authorized count; nothing deleted")
+          print(f"Eligible historical Docker build reports: {len(targets)}", flush=True)
+          def signature(row):
+              return (row["id"], row["name"], row["created_at"], row["size_in_bytes"], row["workflow_run"]["id"])
+          confirmed = []
+          for row in targets:
+              path = "/" + str(row["id"])
+              code, current = api("GET", path, {200, 404})
+              if code == 404:
+                  continue
+              if not eligible(current) or signature(current) != signature(row):
+                  raise SystemExit("Artifact metadata changed")
+              confirmed.append(path)
+          deleted = 0
+          for path in confirmed:
+              code, _ = api("DELETE", path, {204, 404})
+              deleted += code == 204
+          for delay in (0, 3, 5, 10, 15, 20):
+              time.sleep(delay)
+              remaining = sum(bool(eligible(row)) for row in inventory())
+              if remaining == 0:
+                  print(f"Deleted: {deleted}; historical Docker build reports remaining: 0", flush=True)
+                  break
+          else:
+              raise SystemExit(f"Historical Docker build reports remaining: {remaining}")
+          PY
