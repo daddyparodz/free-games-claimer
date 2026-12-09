@@ -45,13 +45,13 @@ jobs:
           def eligible(row):
               name = row["name"]
               return (isinstance(row["id"], int) and row["id"] > 0
-                      and re.fullmatch(r"[a-zA-Z0-9._-]+[.]dockerbuild", name)
+                      and name.endswith(".dockerbuild")
                       and row["created_at"] < cutoff)
           rows = inventory()
           targets = [row for row in rows if eligible(row)]
           if len(targets) > 48:
               raise SystemExit("Inventory exceeded authorized count; nothing deleted")
-          print(f"Eligible historical Docker build reports: {len(targets)}", flush=True)
+          print(f"Artifact total: {len(rows)}; Docker build reports of any age: {sum(row['name'].endswith('.dockerbuild') for row in rows)}; eligible historical reports: {len(targets)}", flush=True)
           def signature(row):
               return (row["id"], row["name"], row["created_at"], row["size_in_bytes"], row["workflow_run"]["id"])
           confirmed = []
