@@ -26,7 +26,7 @@ RUN apt-get update \
     # && npx playwright install-deps firefox \
     && apt-get install --no-install-recommends -y \
       libgtk-3-0=3.24.33-1ubuntu2.2 \
-      libasound2=1.2.6.1-1ubuntu1.3 \
+      libasound2=1.2.6.1-1ubuntu1.4 \
       libxcomposite1=1:0.4.5-1build2 \
       libpangocairo-1.0-0=1.50.6+ds-2ubuntu1 \
       libpango-1.0-0=1.50.6+ds-2ubuntu1 \
