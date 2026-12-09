@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fork } from 'node:child_process';
-import { mkdtemp, rm, access } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { fork, spawn } from 'node:child_process';
+import { mkdtemp, rm, access, realpath, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
@@ -98,13 +99,21 @@ test('chromium: the real launcher leaves a persistent foreign profile owner alon
     manual = await chromium.launchPersistentContext(dir, { headless: true });
     let launched = false;
     const engine = {
+      name: () => 'chromium',
       async launchPersistentContext() {
         launched = true;
         throw Error('unexpected launch');
       },
     };
+    const key = createHash('sha256')
+      .update((await realpath(dir)).toLowerCase())
+      .digest('hex');
+    await writeFile(
+      path.join(dir, '.fgc-session.json'),
+      JSON.stringify({ key, token: randomUUID(), browserOwnerId: randomUUID() }),
+    );
     await assert.rejects(
-      withBrowser(engine, dir, {}, async () => {}),
+      withBrowser(engine, dir, { recoverDedicatedChromium: true }, async () => {}),
       /unowned browser/,
     );
     assert.equal(launched, false);
@@ -186,5 +195,69 @@ test('chromium: an acknowledged close must drain the same profile', windowsOnly,
     if (browserDrained) await browserDrained;
     else await previousContext?.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
+test('chromium: the dedicated launcher closes only the marked orphan', windowsOnly, async () => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'fgc-orphan-test-'));
+  const dir = path.join(parent, 'epic');
+  const unrelatedDir = path.join(parent, 'unrelated');
+  const browserOwnerId = randomUUID();
+  const children = [];
+  const spawnBrowser = async (profile, marker) => {
+    const args = [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      'about:blank',
+    ];
+    if (marker) args.unshift(`--fgc-browser-owner=${marker}`);
+    const child = spawn(chromium.executablePath(), args, { stdio: 'ignore', windowsHide: true });
+    const exited = once(child, 'exit');
+    children.push({ child, exited });
+    for (let i = 0; i < 50; i++) {
+      if (
+        await access(path.join(profile, 'DevToolsActivePort')).then(
+          () => true,
+          () => false,
+        )
+      )
+        return { child, exited };
+      if (child.exitCode !== null) break;
+      await delay(120);
+    }
+    throw Error('Fixture Chromium did not start');
+  };
+  try {
+    const orphan = await spawnBrowser(dir, browserOwnerId);
+    const unrelated = await spawnBrowser(unrelatedDir, randomUUID());
+    const canonical = (await realpath(dir)).toLowerCase();
+    const key = createHash('sha256').update(canonical).digest('hex');
+    await writeFile(path.join(dir, '.fgc-session.json'), JSON.stringify({ key, token: randomUUID(), browserOwnerId }));
+    assert.equal(await stopBrowser(dir), false, 'the original launcher is gone');
+    const engine = {
+      name: () => 'chromium',
+      async launchPersistentContext(profile, options) {
+        const owner = JSON.parse(await readFile(path.join(profile, '.fgc-session.json'), 'utf8'));
+        assert.notEqual(owner.browserOwnerId, browserOwnerId);
+        assert.ok(options.args.includes(`--fgc-browser-owner=${owner.browserOwnerId}`));
+        return chromium.launchPersistentContext(profile, options);
+      },
+    };
+    const pageReady = await withBrowser(engine, dir, { headless: true, recoverDedicatedChromium: true }, context =>
+      context.pages()[0].evaluate(() => 42),
+    );
+    assert.equal(pageReady, 42);
+    await orphan.exited;
+    assert.equal(unrelated.child.exitCode, null, 'unrelated browser remains open');
+  } finally {
+    for (const { child, exited } of children) {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await exited;
+    }
+    await rm(parent, { recursive: true, force: true, maxRetries: 30, retryDelay: 100 });
   }
 });

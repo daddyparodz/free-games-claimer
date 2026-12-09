@@ -8,7 +8,7 @@ const exec = promisify(execFile);
 
 // Read-only conflict detection. Matching a profile NEVER grants authority to
 // close/kill that process. Only the cooperative session protocol does that.
-class BrowserProfileBusyError extends Error {}
+export class BrowserProfileBusyError extends Error {}
 
 export const assertProfileAvailable = async profile => {
   if (process.platform !== 'win32') return; // native browser profile locks apply on Unix

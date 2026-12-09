@@ -3,7 +3,8 @@ import { mkdir, realpath, readFile, writeFile, unlink } from 'node:fs/promises';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { waitForProfileRelease } from './browser-profile-lock.js';
+import { BrowserProfileBusyError, waitForProfileRelease } from './browser-profile-lock.js';
+import { closeMarkedOrphan, markerArgument } from './windows-owned-browser.js';
 
 const identity = async profile => {
   await mkdir(profile, { recursive: true });
@@ -69,6 +70,9 @@ export const withBrowser = async (browserType, profile, options, run) => {
   // Snapshot BEFORE competing for the lock. A loser must not stop a new winner.
   const previous = await readOwner(id.file);
   const owner = { key: id.key, token: randomUUID() };
+  const { recoverDedicatedChromium = false, ...browserOptions } = options;
+  const managed = process.platform === 'win32' && recoverDedicatedChromium && browserType.name?.() === 'chromium';
+  if (managed) owner.browserOwnerId = randomUUID();
   let context;
   let launching;
   let closing;
@@ -146,13 +150,22 @@ export const withBrowser = async (browserType, profile, options, run) => {
     }
   }
   try {
+    try {
+      await waitForProfileRelease(profile);
+    } catch (error) {
+      if (!(error instanceof BrowserProfileBusyError) || !managed || cancelled || previous?.key !== id.key) throw error;
+      if (!(await closeMarkedOrphan(profile, previous.browserOwnerId))) throw error;
+      await waitForProfileRelease(profile);
+    }
+    if (cancelled) throw Error('Browser session superseded before launch.');
     await writeFile(id.file, JSON.stringify(owner), { mode: 0o600 });
     registered = true;
-    await waitForProfileRelease(profile);
-    if (cancelled) throw Error('Browser session superseded before launch.');
     // Saved Windows window geometry can prevent Firefox's idle-startup event.
     // Explicit dimensions avoid that path without changing the persistent profile.
-    let launchOptions = options;
+    let launchOptions = browserOptions;
+    if (managed) {
+      launchOptions.args = [...(browserOptions.args || []), markerArgument(owner.browserOwnerId)];
+    }
     if (process.platform === 'win32' && browserType.name?.() === 'firefox' && options.headless === false) {
       const args = [...(options.args || [])];
       for (const [dimension, fallback] of [
@@ -164,7 +177,7 @@ export const withBrowser = async (browserType, profile, options, run) => {
         }
       }
       launchOptions = {
-        ...options,
+        ...browserOptions,
         args,
         // Occluded Windows windows otherwise stall native pointer delivery.
         firefoxUserPrefs: {
