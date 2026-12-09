@@ -3,7 +3,7 @@ import { mkdir, realpath, readFile, writeFile, unlink } from 'node:fs/promises';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { assertProfileAvailable } from './browser-profile-lock.js';
+import { waitForProfileRelease } from './browser-profile-lock.js';
 
 const identity = async profile => {
   await mkdir(profile, { recursive: true });
@@ -148,7 +148,7 @@ export const withBrowser = async (browserType, profile, options, run) => {
   try {
     await writeFile(id.file, JSON.stringify(owner), { mode: 0o600 });
     registered = true;
-    await assertProfileAvailable(profile);
+    await waitForProfileRelease(profile);
     if (cancelled) throw Error('Browser session superseded before launch.');
     // Saved Windows window geometry can prevent Firefox's idle-startup event.
     // Explicit dimensions avoid that path without changing the persistent profile.

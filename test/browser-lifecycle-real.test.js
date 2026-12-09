@@ -5,7 +5,9 @@ import { mkdtemp, rm, access } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
-import { stopBrowser } from '../src/browser-lifecycle.js';
+import { setTimeout as delay } from 'node:timers/promises';
+import { stopBrowser, withBrowser } from '../src/browser-lifecycle.js';
+import { chromium } from 'patchright';
 
 const start = (engine, profile, mode) => {
   const child = fork(
@@ -86,3 +88,94 @@ for (const engine of ['chromium', 'firefox']) {
     },
   );
 }
+
+const windowsOnly = { skip: process.platform !== 'win32', timeout: 30000 };
+
+test('chromium: the real launcher leaves a persistent foreign profile owner alone', windowsOnly, async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'fgc-foreign-profile-'));
+  let manual;
+  try {
+    manual = await chromium.launchPersistentContext(dir, { headless: true });
+    let launched = false;
+    const engine = { async launchPersistentContext() {
+      launched = true; throw Error('unexpected launch');
+    } };
+    await assert.rejects(withBrowser(engine, dir, {}, async () => {}), /unowned browser/);
+    assert.equal(launched, false);
+    assert.equal(await manual.pages()[0].evaluate(() => 1), 1);
+  } finally {
+    await manual?.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
+test('chromium: the real launcher waits for a briefly occupied profile to clear', windowsOnly, async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'fgc-draining-profile-'));
+  let manual;
+  let replacement;
+  try {
+    manual = await chromium.launchPersistentContext(dir, { headless: true });
+    let launched = false;
+    const engine = {
+      async launchPersistentContext(...args) {
+        launched = true;
+        return chromium.launchPersistentContext(...args);
+      },
+    };
+    replacement = withBrowser(engine, dir, { headless: true }, context => context.pages()[0].evaluate(() => 42));
+    // Register the rejection handler before waiting for a real browser process.
+    replacement.catch(() => {});
+    await delay(1200);
+    assert.equal(launched, false);
+    assert.equal(await manual.pages()[0].evaluate(() => 1), 1, 'guard must not close the foreign browser');
+    await manual.close();
+    manual = undefined;
+    assert.equal(await replacement, 42);
+  } finally {
+    await manual?.close();
+    await replacement?.catch(() => {});
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
+
+test('chromium: an acknowledged close must drain the same profile', windowsOnly, async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'fgc-ack-profile-'));
+  let previousContext;
+  let previous;
+  let browserDrained;
+  let signalReady;
+  let signalClose;
+  const ready = new Promise(resolve => {
+    signalReady = resolve;
+  });
+  const acknowledged = new Promise(resolve => {
+    signalClose = resolve;
+  });
+  try {
+    const engine = {
+      async launchPersistentContext(...args) {
+        previousContext = await chromium.launchPersistentContext(...args);
+        return {
+          async close() {
+            browserDrained = delay(1200).then(() => previousContext.close());
+            signalClose();
+          },
+        };
+      },
+    };
+    previous = withBrowser(engine, dir, { headless: true }, async () => {
+      signalReady();
+      await acknowledged;
+    });
+    previous.catch(() => {});
+    await Promise.race([ready, previous]);
+    assert.equal(await withBrowser(chromium, dir, { headless: true }, context => context.pages()[0].evaluate(() => 42)), 42);
+    await previous;
+  } finally {
+    await stopBrowser(dir).catch(() => {});
+    await previous?.catch(() => {});
+    if (browserDrained) await browserDrained;
+    else await previousContext?.close();
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  }
+});
