@@ -273,7 +273,7 @@ export async function readCoinState(page) {
       button.getClientRects().length &&
       /^(?:Collect(?:\s+\d+\s+coins)?|Raccogli(?:\s+\d+\s+monete)?)$/i.test(clean(button.innerText));
     const status =
-      /^(?:Today|Oggi)\s+✓\s*\+\d+\b/i.test(today) && tomorrow ? 'claimed' : collectable ? 'collectable' : 'unknown';
+      /^(?:Today|Oggi)\s+✓\s*\+?\d+\b/i.test(today) && tomorrow ? 'claimed' : collectable ? 'collectable' : 'unknown';
     return { status, today, tomorrow, streak };
   });
 }

@@ -52,6 +52,32 @@ test('does not mistake generic app instructions for proof that coins are app-onl
     async page => assert.equal((await readCoinState(page)).status, 'collectable'),
   ));
 
+test('recognizes the authenticated Italian mobile Today checkmark without a plus sign', () =>
+  withFixture(
+    '<div id="sign-rewards-list"><div>Giorno 3 ✓ 20</div><div>Oggi ✓ 25</div><div>Domani 30 Valore 0,28€</div></div><button id="signButton">Guadagna più monete</button>',
+    async page => {
+      assert.equal((await readCoinState(page)).status, 'claimed');
+      const result = await collectAliExpressCoins(page, { timeout: 150, dailyOnly: true });
+      assert.equal(result.daily.status, 'already-claimed');
+    },
+  ));
+
+test('waits through partial Italian reward hydration until Today is checked', () =>
+  withFixture('<div id="root"><div id="sign-rewards-list"><div>Oggi 25</div></div></div>', async page => {
+    await page.evaluate(() => {
+      setTimeout(() => {
+        globalThis.document.querySelector('#sign-rewards-list').innerHTML = '<div>Oggi ✓ 25</div><div>Domani 30</div>';
+      }, 50);
+    });
+    const result = await collectAliExpressCoins(page, { timeout: 500, dailyOnly: true });
+    assert.equal(result.daily.status, 'already-claimed');
+  }));
+
+test('refuses a checked Today card without any numeric reward', () =>
+  withFixture('<div id="sign-rewards-list"><div>Oggi ✓</div><div>Domani 30</div></div>', async page => {
+    assert.equal((await readCoinState(page)).status, 'unknown');
+  }));
+
 test('recognizes Italian mobile check-in cards without claiming again', () =>
   withFixture('<div id="sign-rewards-list"><div>Oggi ✓ +20</div><div>Domani 25</div></div>', async page => {
     assert.equal((await readCoinState(page)).status, 'claimed');
