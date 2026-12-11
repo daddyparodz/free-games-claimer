@@ -31,6 +31,27 @@ test('recognizes an available Italian mobile reward without confusing it with to
     },
   ));
 
+test('recognizes the live desktop app-only coin landing instead of waiting for missing daily cards', () =>
+  withFixture(
+    '<div id="root"><h1>Monete</h1><p>Scopri altri modi per guadagnare monete sull’app AliExpress</p><p>Guadagna più monete sull’app</p><ol><li>Scarica e apri l’app di AliExpress</li><li>Scansiona il codice QR e visita la pagina monete</li></ol></div>',
+    async page => {
+      const result = await collectAliExpressCoins(page, { timeout: 150, dailyOnly: true });
+      assert.equal(result.daily.status, 'app-gated');
+      assert.deepEqual(result.tasks, [{ task: 'coins', status: 'skipped', reason: 'app-only' }]);
+    },
+  ));
+
+test('does not classify a desktop page with generic app text and no QR instruction as app-only', () =>
+  withFixture('<div>Guadagna più monete sull’app AliExpress</div>', async page => {
+    assert.equal((await readCoinState(page)).status, 'unknown');
+  }));
+
+test('does not mistake generic app instructions for proof that coins are app-only', () =>
+  withFixture(
+    '<div id="sign-rewards-list"><div>Today 40 coins</div></div><button id="signButton">Collect</button><p>Guadagna più monete sull’app AliExpress. Scansiona il codice QR.</p>',
+    async page => assert.equal((await readCoinState(page)).status, 'collectable'),
+  ));
+
 test('recognizes Italian mobile check-in cards without claiming again', () =>
   withFixture('<div id="sign-rewards-list"><div>Oggi ✓ +20</div><div>Domani 25</div></div>', async page => {
     assert.equal((await readCoinState(page)).status, 'claimed');
