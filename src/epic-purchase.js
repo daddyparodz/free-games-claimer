@@ -9,10 +9,14 @@ export const epicPurchaseButton = page =>
     .first();
 
 export const waitForEpicLibraryOwnership = (page, timeout = 60000) =>
-  page.getByRole('button', { name: /^In Library$/i }).filter({ visible: true }).first().waitFor({
-    state: 'visible',
-    timeout,
-  });
+  page
+    .getByRole('button', { name: /^In Library$/i })
+    .filter({ visible: true })
+    .first()
+    .waitFor({
+      state: 'visible',
+      timeout,
+    });
 
 export const epicCheckoutAuthError = () => 'Complete Epic sign-in in the browser.';
 

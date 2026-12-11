@@ -96,7 +96,9 @@ test('ignores a detached challenge frame but preserves other visibility errors',
 });
 
 test('fresh ownership readback tolerates duplicated In Library controls', async () => {
-  await page.setContent('<button disabled>In Library</button><button disabled>In Library</button><button disabled>In Library</button>');
+  await page.setContent(
+    '<button disabled>In Library</button><button disabled>In Library</button><button disabled>In Library</button>',
+  );
   const { waitForEpicLibraryOwnership } = await import('../src/epic-purchase.js');
   await waitForEpicLibraryOwnership(page, 500);
 });
