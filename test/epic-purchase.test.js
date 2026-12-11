@@ -95,17 +95,30 @@ test('ignores a detached challenge frame but preserves other visibility errors',
   await assert.rejects(waitForEpicManualChallenge({ frames: () => [frame(false)] }), error => error === failure);
 });
 
+test('fresh ownership readback tolerates duplicated In Library controls', async () => {
+  await page.setContent(
+    '<button disabled>In Library</button><button disabled>In Library</button><button disabled>In Library</button>',
+  );
+  const { waitForEpicLibraryOwnership } = await import('../src/epic-purchase.js');
+  await waitForEpicLibraryOwnership(page, 500);
+});
+
+test('fresh ownership readback rejects unavailable ownership', async () => {
+  await page.setContent('<button disabled>Get</button>');
+  const { waitForEpicLibraryOwnership } = await import('../src/epic-purchase.js');
+  await assert.rejects(waitForEpicLibraryOwnership(page, 100), /Timeout/);
+});
+
+test('fresh ownership readback rejects hidden ownership controls', async () => {
+  await page.setContent('<button hidden>In Library</button><button disabled>Get</button>');
+  const { waitForEpicLibraryOwnership } = await import('../src/epic-purchase.js');
+  await assert.rejects(waitForEpicLibraryOwnership(page, 100), /Timeout/);
+});
+
 test('claim records require fresh independent library readback', async () => {
   const source = await readFile(new URL('../epic-games.js', import.meta.url), 'utf8');
-  assert.ok(
-    source
-      .replace(/\r\n/g, '\n')
-      .replace(/\n[ \t]*/g, '\n')
-      .replace(/\n(?=\.)/g, '')
-      .includes(
-        `await page.goto(url);\nawait page.getByRole(${String.fromCharCode(39)}button${String.fromCharCode(39)}, { name: /^In Library$/i }).waitFor`,
-      ),
-  );
+  assert.ok(source.includes('await page.goto(url);'));
+  assert.ok(source.includes('await waitForEpicLibraryOwnership(page, cfg.timeout);'));
 });
 
 test('allows a transient Epic SSO redirect to settle into checkout', async () => {
