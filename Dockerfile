@@ -28,8 +28,8 @@ RUN apt-get update \
       libgtk-3-0=3.24.33-1ubuntu2.2 \
       libasound2=1.2.6.1-1ubuntu1.4 \
       libxcomposite1=1:0.4.5-1build2 \
-      libpangocairo-1.0-0=1.50.6+ds-2ubuntu1 \
-      libpango-1.0-0=1.50.6+ds-2ubuntu1 \
+      libpangocairo-1.0-0=1.50.6+ds-2ubuntu1.1 \
+      libpango-1.0-0=1.50.6+ds-2ubuntu1.1 \
       libatk1.0-0=2.36.0-3build1 \
       libcairo-gobject2=1.16.0-5ubuntu2.1 \
       libcairo2=1.16.0-5ubuntu2.1 \
