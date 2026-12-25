@@ -63,9 +63,12 @@ test('waits for user-completed CAPTCHA without interacting with the challenge', 
 
 test('waits for a manual challenge nested inside the checkout frame', async () => {
   const { waitForEpicManualChallenge } = await import('../src/epic-purchase.js');
-  await page.setContent(
-    '<iframe title="Checkout" srcdoc="&lt;iframe title=&quot;hCaptcha challenge&quot;&gt;&lt;/iframe&gt;"></iframe>',
-  );
+  await page.setContent('<iframe title="Checkout"></iframe>');
+  // Populate the ready same-origin frame directly: challenge detection is the
+  // subject of this test, rather than asynchronous srcdoc navigation.
+  await page.locator('iframe[title="Checkout"]').evaluate(frame => {
+    frame.contentDocument.body.innerHTML = '<iframe title="hCaptcha challenge"></iframe>';
+  });
   const nested = page.frameLocator('iframe[title="Checkout"]').locator('iframe[title="hCaptcha challenge"]');
   await nested.waitFor();
   let notified = 0;
@@ -117,8 +120,27 @@ test('fresh ownership readback rejects hidden ownership controls', async () => {
 
 test('claim records require fresh independent library readback', async () => {
   const source = await readFile(new URL('../epic-games.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('await page.goto(url);'));
-  assert.ok(source.includes('await waitForEpicLibraryOwnership(page, cfg.timeout);'));
+  const paths = [
+    `await page.goto(url);
+     await ensureEpicProductAccount(page, { displayName: user, loginTimeout: cfg.login_timeout });
+     await waitForEpicLibraryOwnership(page, cfg.timeout);
+     console.log('  Already in library! Nothing to claim.');
+     notify_game.status = 'existed';
+     db.data[user][game_id].status ||= 'existed';`,
+    `await page.goto(url);
+     await waitForEpicLibraryOwnership(page, cfg.timeout);
+     db.data[user][game_id].status = 'claimed';`,
+  ];
+  const normalize = value => value.replace(/\s+/g, ' ').trim();
+  for (const path of paths) {
+    const requiresFreshReadback = value => normalize(value).includes(normalize(path));
+    assert.ok(requiresFreshReadback(source));
+    for (const statement of ['await page.goto(url);', 'await waitForEpicLibraryOwnership(page, cfg.timeout);']) {
+      assert.equal(requiresFreshReadback(path.replace(statement, '')), false);
+    }
+    const assignment = path.match(/db\.data\[user\]\[game_id\]\.status[^;]+;/)[0];
+    assert.equal(requiresFreshReadback(`${assignment}\n${path.replace(assignment, '')}`), false);
+  }
 });
 
 test('allows a transient Epic SSO redirect to settle into checkout', async () => {
@@ -170,13 +192,24 @@ for (const state of [
 }
 
 test('waits through Loading until the CTA hydrates', async () => {
-  await page.setContent('<button disabled>Loading</button>');
-  await page.evaluate(() => {
-    setTimeout(() => {
-      document.querySelector('button').textContent = 'Get';
-    }, 100);
-  });
-  assert.equal(await (await waitForPurchaseButton(page)).innerText(), 'Get');
+  const hydrationPage = await browser.newPage();
+  hydrationPage.setDefaultTimeout(500);
+  try {
+    // Isolate fixture time from the shared page and the real locator deadline.
+    await hydrationPage.clock.install({ time: 0 });
+    await hydrationPage.clock.pauseAt(60000);
+    await hydrationPage.setContent('<button disabled>Loading</button>');
+    await assert.rejects(waitForPurchaseButton(hydrationPage), /Timeout/);
+    await hydrationPage.evaluate(() => {
+      setTimeout(() => {
+        document.querySelector('button').textContent = 'Get';
+      }, 100);
+    });
+    const [purchase] = await Promise.all([waitForPurchaseButton(hydrationPage), hydrationPage.clock.runFor(100)]);
+    assert.equal(await purchase.innerText(), 'Get');
+  } finally {
+    await hydrationPage.close();
+  }
 });
 
 test('does not accept secondary cart controls or partial names', async () => {
