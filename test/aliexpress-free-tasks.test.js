@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { firefox } from 'playwright-firefox';
 import * as coins from '../src/aliexpress-coins.js';
+
+let browser;
+before(async () => {
+  browser = await firefox.launch();
+});
+after(async () => {
+  await browser?.close();
+});
 
 async function observeTaskClicks(page) {
   let count = 0;
@@ -19,9 +27,9 @@ async function observeTaskClicks(page) {
 const row = (title, button = 'Vai', extra = '') =>
   `<div class="e2e_normal_task"><div class="e2e_normal_task_content_title">${title}</div><div class="e2e_normal_task_right" data-groupid="1"><div class="e2e_normal_task_right_btn">${button}</div>${extra}</div></div>`;
 async function fixture(html, run, { claimed = true } = {}) {
-  const browser = await firefox.launch();
+  const context = await browser.newContext();
   try {
-    const page = await browser.newPage();
+    const page = await context.newPage();
     let done = false;
     await page.context().exposeFunction('completeTask', () => {
       done = true;
@@ -36,9 +44,12 @@ async function fixture(html, run, { claimed = true } = {}) {
       }),
     );
     await page.goto('https://m.it.aliexpress.com/p/coin-index/index.html?allowPromotion=1');
+    // Initialize Firefox's reload path on the unchanged synthetic page before
+    // the collector starts its bounded action budget and installs task handlers.
+    await page.reload({ waitUntil: 'domcontentloaded' });
     await run(page);
   } finally {
-    await browser.close();
+    await context.close();
   }
 }
 

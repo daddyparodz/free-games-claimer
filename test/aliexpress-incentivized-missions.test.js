@@ -2,8 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { firefox } from 'playwright-firefox';
 
+// Bound per-browser process demand for these same-origin synthetic fixtures.
+// Preserve concurrent test files, real popup tabs and native clicks.
+const browserOptions = {
+  firefoxUserPrefs: { 'dom.ipc.processCount': 1, 'dom.ipc.processCount.webIsolated': 1 },
+};
+
 async function fixture(run, { completed = false, explicit = true } = {}) {
-  const browser = await firefox.launch();
+  const browser = await firefox.launch(browserOptions);
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -36,7 +42,7 @@ async function fixture(run, { completed = false, explicit = true } = {}) {
 }
 
 test('sponsored platform visit mission respects the remaining displayed cap without product clicks', async () => {
-  const browser = await firefox.launch();
+  const browser = await firefox.launch(browserOptions);
   try {
     const context = await browser.newContext();
     const page = await context.newPage();

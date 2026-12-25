@@ -256,7 +256,8 @@ export async function readCoinState(page) {
     if (globalThis.document.querySelector('input[type="password"]')) throw new Error('AliExpress sign-in is required.');
     if (
       !globalThis.document.querySelector('#sign-rewards-list') &&
-      /Download the AliExpress app|Install App|Scarica l.app/i.test(body)
+      (/Download the AliExpress app|Install App|Scarica l.app/i.test(body) ||
+        (/Guadagna pi[uù] monete sull.app/i.test(body) && /Scansiona il codice QR/i.test(body)))
     )
       return { status: 'app-gated', today: '', tomorrow: '', streak: '' };
     const cards = [...globalThis.document.querySelectorAll('#sign-rewards-list > div')].map(e => clean(e.innerText));
@@ -272,7 +273,7 @@ export async function readCoinState(page) {
       button.getClientRects().length &&
       /^(?:Collect(?:\s+\d+\s+coins)?|Raccogli(?:\s+\d+\s+monete)?)$/i.test(clean(button.innerText));
     const status =
-      /^(?:Today|Oggi)\s+✓\s*\+\d+\b/i.test(today) && tomorrow ? 'claimed' : collectable ? 'collectable' : 'unknown';
+      /^(?:Today|Oggi)\s+✓\s*\+?\d+\b/i.test(today) && tomorrow ? 'claimed' : collectable ? 'collectable' : 'unknown';
     return { status, today, tomorrow, streak };
   });
 }

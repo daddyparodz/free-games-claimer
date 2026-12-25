@@ -15,6 +15,7 @@ import {
   waitForEpicCheckout,
   submitEpicFreeOrder,
   ensureEpicProductAccount,
+  waitForEpicLibraryOwnership,
 } from './src/epic-purchase.js';
 
 const screenshot = (...a) => resolve(cfg.dir.screenshots, 'epic-games', ...a);
@@ -406,9 +407,7 @@ await withBrowser(
               // independently and never report an existing entitlement as a claim.
               await page.goto(url);
               await ensureEpicProductAccount(page, { displayName: user, loginTimeout: cfg.login_timeout });
-              await page
-                .getByRole('button', { name: /^In Library$/i })
-                .waitFor({ state: 'visible', timeout: cfg.timeout });
+              await waitForEpicLibraryOwnership(page, cfg.timeout);
               console.log('  Already in library! Nothing to claim.');
               notify_game.status = 'existed';
               db.data[user][game_id].status ||= 'existed';
@@ -481,9 +480,7 @@ await withBrowser(
                 manualTimeout: 600000,
               });
               await page.goto(url);
-              await page
-                .getByRole('button', { name: /^In Library$/i })
-                .waitFor({ state: 'visible', timeout: cfg.timeout });
+              await waitForEpicLibraryOwnership(page, cfg.timeout);
               db.data[user][game_id].status = 'claimed';
               db.data[user][game_id].time = datetime(); // claimed time overwrites failed/dryrun time
               console.log(`  Claimed successfully! (${successState})`);

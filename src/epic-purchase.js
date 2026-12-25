@@ -8,6 +8,16 @@ export const epicPurchaseButton = page =>
     .filter({ visible: true })
     .first();
 
+export const waitForEpicLibraryOwnership = (page, timeout = 60000) =>
+  page
+    .getByRole('button', { name: /^In Library$/i })
+    .filter({ visible: true })
+    .first()
+    .waitFor({
+      state: 'visible',
+      timeout,
+    });
+
 export const epicCheckoutAuthError = () => 'Complete Epic sign-in in the browser.';
 
 // The legacy listing uses EPIC_EG1; the current product app uses EPIC_AUTH_*.
