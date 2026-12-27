@@ -144,7 +144,9 @@ export const waitForEpicManualChallenge = async (page, timeout = 600000, onChall
 
 export const verifyEpicZeroTotal = async checkout => {
   const text = await checkout.locator('body').innerText();
-  const amounts = [...text.matchAll(/(?:[$€£]\s*([\d.,]+)|([\d.,]+)\s*(?:USD|EUR|GBP|€|£))/g)].map(
+  // A suffix currency must stay on the amount's line. Otherwise a numbered
+  // product title can consume the currency prefix of the following price.
+  const amounts = [...text.matchAll(/(?:[$€£]\s*([\d.,]+)|([\d.,]+)[ \t\u00a0\u202f]*(?:USD|EUR|GBP|€|£))/g)].map(
     match => match[1] || match[2],
   );
   if (!amounts.length || amounts.some(amount => !/^0+(?:[.,]0+)?$/.test(amount))) {

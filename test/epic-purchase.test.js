@@ -40,7 +40,14 @@ test('recognizes late ownership hydration instead of timing out waiting for none
 
 test('refuses checkout unless every displayed monetary amount is zero', async () => {
   const { verifyEpicZeroTotal } = await import('../src/epic-purchase.js');
-  for (const text of ['Checkout Bad Cheese €0.00 This is free. Add to library', 'Order Total $0.00']) {
+  for (const text of [
+    'Checkout Bad Cheese €0.00 This is free. Add to library',
+    'Order Total $0.00',
+    'Total 0.00 EUR',
+    'Total 0,00\u00a0€',
+    'Total 0,00\u202f€',
+    'Total 0.00\tGBP',
+  ]) {
     await page.setContent(`<main>${text}</main>`);
     assert.equal(await verifyEpicZeroTotal(page), true);
   }
@@ -48,6 +55,18 @@ test('refuses checkout unless every displayed monetary amount is zero', async ()
     await page.setContent(`<main>${text}</main>`);
     await assert.rejects(verifyEpicZeroTotal(page), /zero/);
   }
+});
+
+test('reads checkout prices without treating a title number on the previous line as an amount', async () => {
+  const { verifyEpicZeroTotal } = await import('../src/epic-purchase.js');
+  await page.setContent('<main><h1>Monument Valley 3</h1><p>€0.00</p><p>This is free.</p></main>');
+  assert.equal(await verifyEpicZeroTotal(page), true);
+});
+
+test('refuses a paid checkout even when its title ends in zero on the previous line', async () => {
+  const { verifyEpicZeroTotal } = await import('../src/epic-purchase.js');
+  await page.setContent('<main><h1>Game 0</h1><p>€9.99</p><p>Add to library</p></main>');
+  await assert.rejects(verifyEpicZeroTotal(page), /zero/);
 });
 
 test('waits for user-completed CAPTCHA without interacting with the challenge', async () => {
